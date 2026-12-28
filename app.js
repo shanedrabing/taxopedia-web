@@ -32,7 +32,34 @@ document.addEventListener('error',e=>{
  if(queue.length){const url=queue.shift();img.dataset.backup=JSON.stringify(queue);img.src=url}
  else (img.closest('.source')||img).outerHTML='<span class="node">'+fork+'</span>'
 },true)
+const visits=[]
+function rememberVisit(next){
+ if(!root||identity(root)===identity(next))return
+ const pane=$('.scroll')
+ visits.push({rows,ranks,root,tab,autoOpen,openSet:new Set(openSet),
+  top:pane.scrollTop,left:pane.scrollLeft})
+}
+function goBack(){
+ const previous=visits.pop()
+ if(!previous)return
+ lookup?.abort()
+ closeResults()
+ cancel()
+ rows=previous.rows
+ ranks=previous.ranks
+ root=sel=previous.root
+ tab=previous.tab
+ autoOpen=previous.autoOpen
+ openSet=previous.openSet
+ render()
+ const pane=$('.scroll')
+ pane.scrollTop=previous.top
+ pane.scrollLeft=previous.left
+ scrollTo(0,0)
+ if(canGrow(root)&&!root.scanned)discover(root)
+}
 function load(data){
+rememberVisit(data.at(-1))
 cancel();autoOpen=false
 rows=data;ranks=Object.keys(data[0]).slice(3,Object.keys(data[0]).indexOf('URL'))
 rows.forEach((x,i)=>{x.id=i;x.kids=[];x.parent=null})
@@ -42,7 +69,7 @@ if(x[r]){let p=rows.find(t=>t.Rank===r&&t.Label===x[r]);if(p){p.kids.push(x);x.p
 }}
 $('.layout').hidden=false
 $('#exportBtn').disabled=false
-focusBranch(data.at(-1))
+focusBranch(data.at(-1),false)
 }
 function reset(){all=false;openSet=new Set([root,...parents(sel)]);render();$('.scroll').scrollTop=0}
 function parents(x){let a=[];while(x.parent){x=x.parent;a.unshift(x)}return a}
@@ -107,8 +134,8 @@ renderParent()
 let list=descendants(root);$('footer span:last-child a').href=wikiURL(sel)
 $('.crumb').innerHTML=[...parents(root),root].map(x=>'<button data-id="'+x.id+'">'+esc(x.Label)+'</button>').join(chev)
 $('h1').innerHTML=esc(root.Label)+'<span>'+esc(common(root)||root.Rank)+'</span>'
-$('.tools').innerHTML='<span style="font-size:14px;color:#52685b">'+list.length+(list.length===1?' taxon · ':' taxa · ')+list.filter(x=>x.Rank==='Species').length+' species</span>'+(key(pageName(root))!=='bear'?'<button id="home">Back to bears</button>':'')
-if($('#home'))$('#home').onclick=()=>openArticle('Bear')
+$('.tools').innerHTML='<span style="font-size:14px;color:#52685b">'+list.length+(list.length===1?' taxon · ':' taxa · ')+list.filter(x=>x.Rank==='Species').length+' species</span>'+(visits.length?'<button id="back" style="max-width:100%;overflow-wrap:anywhere">← Back to '+esc(nameOf(visits.at(-1).root))+'</button>':'')
+if($('#back'))$('#back').onclick=goBack
 $('#tree').className=tab?'':'active';$('#tableBtn').className=tab?'active':''
 $('#expand').style.display=tab&&!job?'none':''
 all=(!job||autoOpen)&&list.every(x=>!expandable(x)||openSet.has(x))
@@ -275,7 +302,8 @@ function mergeBranch(scope,page,index){
  if(!common(parent))parent['Common Name']=common(subject)
  return parent
 }
-function focusBranch(x){
+function focusBranch(x,record=true){
+ if(record)rememberVisit(x)
  lookup?.abort()
  cancel();root=sel=x;autoOpen=false;reset();$('.scroll').scrollLeft=0;scrollTo(0,0)
  if(canGrow(x)&&!x.scanned)discover(x)
